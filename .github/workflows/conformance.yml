@@ -4,8 +4,10 @@
 #   * prod-lane:  non-fork PRs with secrets; real ingest + public Query API readback.
 #
 # The suite repository comes from the HARNESS_REPO secret (a secret so it's masked in
-# logs) and is pinned to the commit SHA in HARNESS_REF. HARNESS_READ_TOKEN must have
-# Contents:read on it. Without these secrets (forks) both lanes SKIP LOUDLY.
+# logs) and is pinned to the commit SHA in HARNESS_REF. Each job mints a short-lived
+# (1h) Contents:read token for it from the raindrop-harness-reader GitHub App (org
+# variable HARNESS_READER_APP_CLIENT_ID + org secret HARNESS_READER_APP_PRIVATE_KEY).
+# Without these secrets (forks) both lanes SKIP LOUDLY.
 #
 # The runner exits non-zero on an unexpected failure OR an unexpected pass
 # (ratchet: conformance/failures.txt). `status: experimental` scenarios never
@@ -42,18 +44,28 @@ jobs:
       - name: Gate (fork-safety)
         id: gate
         env:
-          HARNESS_READ_TOKEN: ${{ secrets.HARNESS_READ_TOKEN }}
+          HARNESS_KEY_PRESENT: ${{ secrets.HARNESS_READER_APP_PRIVATE_KEY != '' }}
         run: |
-          if [ -n "$HARNESS_REPO" ] && [ -n "$HARNESS_READ_TOKEN" ]; then
+          if [ -n "$HARNESS_REPO" ] && [ "$HARNESS_KEY_PRESENT" = "true" ]; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "run=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::HARNESS_REPO / HARNESS_READ_TOKEN unavailable (fork, or not configured for this repo). Skipping the fault lane."
+            echo "::warning::HARNESS_REPO / HARNESS_READER_APP_PRIVATE_KEY unavailable (fork, or not configured for this repo). Skipping the fault lane."
           fi
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         if: steps.gate.outputs.run == 'true'
         with:
           persist-credentials: false
+      - name: Mint harness read token
+        id: harness-token
+        if: steps.gate.outputs.run == 'true'
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          client-id: ${{ vars.HARNESS_READER_APP_CLIENT_ID }}
+          private-key: ${{ secrets.HARNESS_READER_APP_PRIVATE_KEY }}
+          owner: invisible-tools
+          repositories: raindrop-sdk-harness
+          permission-contents: read
       - name: Checkout harness (pinned)
         if: steps.gate.outputs.run == 'true'
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
@@ -61,7 +73,7 @@ jobs:
           repository: ${{ env.HARNESS_REPO }}
           ref: ${{ env.HARNESS_REF }}
           path: harness
-          token: ${{ secrets.HARNESS_READ_TOKEN }}
+          token: ${{ steps.harness-token.outputs.token }}
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         if: steps.gate.outputs.run == 'true'
@@ -122,18 +134,28 @@ jobs:
       - name: Gate (fork-safety)
         id: gate
         env:
-          HARNESS_READ_TOKEN: ${{ secrets.HARNESS_READ_TOKEN }}
+          HARNESS_KEY_PRESENT: ${{ secrets.HARNESS_READER_APP_PRIVATE_KEY != '' }}
         run: |
-          if [ -n "$HARNESS_REPO" ] && [ -n "$HARNESS_READ_TOKEN" ]; then
+          if [ -n "$HARNESS_REPO" ] && [ "$HARNESS_KEY_PRESENT" = "true" ]; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "run=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::HARNESS_REPO / HARNESS_READ_TOKEN unavailable (fork, or not configured for this repo). Skipping the fault lane."
+            echo "::warning::HARNESS_REPO / HARNESS_READER_APP_PRIVATE_KEY unavailable (fork, or not configured for this repo). Skipping the fault lane."
           fi
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         if: steps.gate.outputs.run == 'true'
         with:
           persist-credentials: false
+      - name: Mint harness read token
+        id: harness-token
+        if: steps.gate.outputs.run == 'true'
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          client-id: ${{ vars.HARNESS_READER_APP_CLIENT_ID }}
+          private-key: ${{ secrets.HARNESS_READER_APP_PRIVATE_KEY }}
+          owner: invisible-tools
+          repositories: raindrop-sdk-harness
+          permission-contents: read
       - name: Checkout harness (pinned)
         if: steps.gate.outputs.run == 'true'
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
@@ -141,7 +163,7 @@ jobs:
           repository: ${{ env.HARNESS_REPO }}
           ref: ${{ env.HARNESS_REF }}
           path: harness
-          token: ${{ secrets.HARNESS_READ_TOKEN }}
+          token: ${{ steps.harness-token.outputs.token }}
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         if: steps.gate.outputs.run == 'true'
@@ -204,20 +226,30 @@ jobs:
       - name: Gate (secrets + fork-safety)
         id: gate
         env:
-          HARNESS_READ_TOKEN: ${{ secrets.HARNESS_READ_TOKEN }}
+          HARNESS_KEY_PRESENT: ${{ secrets.HARNESS_READER_APP_PRIVATE_KEY != '' }}
           RAINDROP_WRITE_KEY: ${{ secrets.RAINDROP_WRITE_KEY }}
           RAINDROP_QUERY_API_KEY: ${{ secrets.RAINDROP_QUERY_API_KEY }}
         run: |
-          if [ -n "$HARNESS_REPO" ] && [ -n "$HARNESS_READ_TOKEN" ] && [ -n "$RAINDROP_WRITE_KEY" ] && [ -n "$RAINDROP_QUERY_API_KEY" ]; then
+          if [ -n "$HARNESS_REPO" ] && [ "$HARNESS_KEY_PRESENT" = "true" ] && [ -n "$RAINDROP_WRITE_KEY" ] && [ -n "$RAINDROP_QUERY_API_KEY" ]; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "run=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::Prod lane needs HARNESS_REPO + HARNESS_READ_TOKEN + RAINDROP_WRITE_KEY + RAINDROP_QUERY_API_KEY. Skipping."
+            echo "::warning::Prod lane needs HARNESS_REPO + HARNESS_READER_APP_PRIVATE_KEY + RAINDROP_WRITE_KEY + RAINDROP_QUERY_API_KEY. Skipping."
           fi
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         if: steps.gate.outputs.run == 'true'
         with:
           persist-credentials: false
+      - name: Mint harness read token
+        id: harness-token
+        if: steps.gate.outputs.run == 'true'
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          client-id: ${{ vars.HARNESS_READER_APP_CLIENT_ID }}
+          private-key: ${{ secrets.HARNESS_READER_APP_PRIVATE_KEY }}
+          owner: invisible-tools
+          repositories: raindrop-sdk-harness
+          permission-contents: read
       - name: Checkout harness (pinned)
         if: steps.gate.outputs.run == 'true'
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
@@ -225,7 +257,7 @@ jobs:
           repository: ${{ env.HARNESS_REPO }}
           ref: ${{ env.HARNESS_REF }}
           path: harness
-          token: ${{ secrets.HARNESS_READ_TOKEN }}
+          token: ${{ steps.harness-token.outputs.token }}
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         if: steps.gate.outputs.run == 'true'
